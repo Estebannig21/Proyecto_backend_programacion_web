@@ -1,148 +1,141 @@
 const Project = require('../models/project.model');
 const User = require('../models/user.model');
 const UserProject = require('../models/userProject.model');
-const ROLES = require('../utils/constants');
 
-exports.createProject = async (data) => {
-  try {
-    const project = await Project.create(data);
-    return project;
-  } catch (err) {
-    throw new Error(`Error al crear el proyecto: ${err.message}`);
-  }
+const createError = (message, statusCode) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
 };
 
-exports.getAllProjects = async () => {
-  try {
-    const projects = await Project.findAll({
-      include: [
-        {
-          model: User,
-          as: 'users',
-          attributes: { exclude: ['password'] },
-          through: { attributes: [] }
-        }
-      ]
+const projectInclude = {
+    model: User,
+    as: 'users',
+    attributes: { exclude: ['password'] },
+    through: { attributes: [] }
+};
+
+// Configuración para traer el nombre del administrador del proyecto
+const adminInclude = {
+    model: User,
+    as: 'administrator',
+    attributes: ['id', 'nombre', 'email']
+};
+
+const findOwnedProject = async (id, administratorId) => {
+    const project = await Project.findOne({
+        where: { id, administrador_id: administratorId }
     });
-    return projects;
-  } catch (err) {
-    throw new Error(`Error al obtener los proyectos: ${err.message}`);
-  }
+    if (!project) {
+        throw createError('Proyecto no encontrado', 404);
+    }
+    return project;
+};
+
+exports.createProject = async (data, administrador_id) => {
+    return Project.create({
+        nombre: data.nombre,
+        descripcion: data.descripcion,
+        administrador_id
+    });
+};
+
+exports.getAllProjects = async (administrador_id) => {
+    return Project.findAll({
+        where: { administrador_id },
+        include: [projectInclude, adminInclude]
+    });
 };
 
 exports.getProjectsByUserId = async (userId) => {
-  try {
     const user = await User.findByPk(userId, {
-      include: [
-        {
-          model: Project,
-          as: 'projects',
-          through: { attributes: [] }
-        }
-      ]
+        include: [{
+            model: Project,
+            as: 'projects',
+            include: [projectInclude, adminInclude],
+            through: { attributes: [] }
+        }]
     });
-
     if (!user) {
-      throw new Error('Usuario no encontrado');
+        throw createError('Usuario no encontrado', 404);
     }
-
     return user.projects;
-  } catch (err) {
-    throw new Error(`Error al obtener los proyectos del usuario: ${err.message}`);
-  }
 };
 
-exports.assignUsersToProject = async (data) => {
-  try {
-    const { projectId, userIds } = data;
-
-    const project = await Project.findByPk(projectId);
-    if (!project) {
-      throw new Error('Proyecto no encontrado');
+exports.assignUsersToProject = async (data, administrador_id) => {
+    const { proyecto_id, usuario_ids } = data;
+    const project = await findOwnedProject(proyecto_id, administrador_id);
+    const users = await User.findAll({
+        where: {
+            id: usuario_ids,
+            administrador_id
+        },
+        attributes: ['id']
+    });
+    if (users.length !== usuario_ids.length) {
+        throw createError('Uno o más usuarios no existen o no pertenecen a este administrador', 404);
     }
 
-    const assignments = userIds.map((userId) => ({
-      projectId,
-      userId
-    }));
-
-    await UserProject.bulkCreate(assignments, { ignoreDuplicates: true });
+    const existing = await UserProject.findAll({
+        where: { proyecto_id, usuario_id: usuario_ids },
+        attributes: ['usuario_id']
+    });
+    const existingIds = new Set(existing.map((association) => association.usuario_id));
+    const assignments = usuario_ids
+        .filter((usuario_id) => !existingIds.has(usuario_id))
+        .map((usuario_id) => ({ proyecto_id: project.id, usuario_id }));
+    if (assignments.length > 0) {
+        await UserProject.bulkCreate(assignments);
+    }
     return { message: 'Usuarios asignados al proyecto con éxito' };
-  } catch (err) {
-    throw new Error(`Error al asignar usuarios al proyecto: ${err.message}`);
-  }
 };
 
-exports.removeUserFromProject = async (data) => {
-  try {
-    const { projectId, userId } = data;
+exports.removeUserFromProject = async (data, administrador_id) => {
+    const { proyecto_id, usuario_id } = data;
+    await findOwnedProject(proyecto_id, administrador_id);
+    const user = await User.findOne({
+        where: { id: usuario_id, administrador_id }
+    });
+    if (!user) {
+        throw createError('Usuario no encontrado', 404);
+    }
 
     const deletedRows = await UserProject.destroy({
-      where: { projectId, userId }
+        where: { proyecto_id, usuario_id }
     });
-
     if (!deletedRows) {
-      throw new Error('La asociación entre el usuario y el proyecto no existe');
+        throw createError('La asociación entre el usuario y el proyecto no existe', 404);
     }
-
     return { message: 'Usuario desasociado del proyecto con éxito' };
-  } catch (err) {
-    throw new Error(`Error al desasociar el usuario del proyecto: ${err.message}`);
-  }
 };
 
-exports.updateProject = async (data) => {
-  try {
-    const { id, ...updateData } = data;
-
-    const project = await Project.findByPk(id);
-    if (!project) {
-      throw new Error('Proyecto no encontrado');
-    }
-
-    await project.update(updateData);
-    return project;
-  } catch (err) {
-    throw new Error(`Error al actualizar el proyecto: ${err.message}`);
-  }
-};
-
-exports.deleteProject = async (id) => {
-  try {
-    const project = await Project.findByPk(id);
-    if (!project) {
-      throw new Error('Proyecto no encontrado');
-    }
-
-    // Limpia la tabla intermedia antes de eliminar el proyecto
-    await UserProject.destroy({ where: { projectId: id } });
-    await project.destroy();
-
-    return { message: 'Proyecto eliminado con éxito' };
-  } catch (err) {
-    throw new Error(`Error al eliminar el proyecto: ${err.message}`);
-  }
-};
-
-exports.getProjectById = async (id, userId) => {
-  try {
-    const project = await Project.findByPk(id, {
-      include: [
-        {
-          model: User,
-          as: 'users',
-          attributes: { exclude: ['password'] },
-          through: { attributes: [] }
-        }
-      ]
+exports.updateProject = async (id, data, administrador_id) => {
+    const project = await findOwnedProject(id, administrador_id);
+    await project.update({
+        nombre: data.nombre,
+        descripcion: data.descripcion
     });
+    return project;
+};
 
+exports.deleteProject = async (id, administrador_id) => {
+    const project = await findOwnedProject(id, administrador_id);
+    await UserProject.destroy({ where: { proyecto_id: project.id } });
+    await project.destroy();
+    return { message: 'Proyecto eliminado con éxito' };
+};
+
+exports.getProjectById = async (id, userId, isAdministrator) => {
+    const project = await Project.findByPk(id, { include: [projectInclude, adminInclude] });
     if (!project) {
-      throw new Error('Proyecto no encontrado');
+        throw createError('Proyecto no encontrado', 404);
     }
 
+    const canAccess = isAdministrator
+        ? Number(project.administrador_id) === Number(userId)
+        : project.users.some((user) => Number(user.id) === Number(userId));
+    if (!canAccess) {
+        throw createError('Acceso denegado al proyecto', 403);
+    }
     return project;
-  } catch (err) {
-    throw new Error(`Error al obtener el proyecto: ${err.message}`);
-  }
 };

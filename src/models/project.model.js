@@ -1,31 +1,25 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/db');
-const User = require('./user.model');
 
 const Project = sequelize.define('proyectos', {
-    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-    nombre: { type: DataTypes.STRING, allowNull: false },
-    descripcion: { type: DataTypes.STRING, allowNull: false },
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'id' },
+    nombre: { type: DataTypes.STRING, allowNull: false, field: 'nombre' },
+    descripcion: { type: DataTypes.STRING, allowNull: false, field: 'descripcion' },
     fecha_creacion: {
-    type: DataTypes.DATE,
-    allowNull: false,
-    defaultValue: DataTypes.NOW
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+        field: 'fecha_creacion'
     },
     administrador_id: {
-    type: DataTypes.INTEGER,
-    allowNull: false,
-    references: { model: User, key: 'id' }
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: 'usuarios', key: 'id' },
+        field: 'administrador_id'
     }
-    }, {
+}, {
     timestamps: false,
-    tableName: 'proyectos',
-    hooks: {
-        afterCreate: (project, options) => {
-        if (project.fecha_creacion) {
-            project.fecha_creacion.setHours(project.fecha_creacion.getHours() - 5);
-        }
-        }
-    }
-    });
+    tableName: 'proyectos'
+});
 
 module.exports = Project;

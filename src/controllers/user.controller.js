@@ -1,11 +1,16 @@
-const userService = require('../services/user.service'); // O el nombre/ruta de tu servicio de usuarios
+const userService = require('../services/user.service');
 
 exports.createUser = async (req, res, next) => {
     try {
-        const newUser = await userService.createUser(req.body);
+        const newUser = await userService.createUser({
+            ...req.body,
+            administrador_id: req.user.id
+        });
+        const userData = newUser.toJSON();
+        delete userData.password;
         return res.status(201).json({
-        message: 'Usuario creado exitosamente',
-        data: newUser
+            message: 'Usuario creado exitosamente',
+            data: userData
         });
     } catch (error) {
         next(error);
@@ -15,10 +20,16 @@ exports.createUser = async (req, res, next) => {
 exports.updateUser = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const updatedUser = await userService.updateUser({ id, ...req.body });
+        const updatedUser = await userService.updateUser({
+            id,
+            ...req.body,
+            admin_from_token: req.user.id
+        });
+        const userData = updatedUser.toJSON();
+        delete userData.password;
         return res.status(200).json({
-        message: 'Usuario actualizado exitosamente',
-        data: updatedUser
+            message: 'Usuario actualizado exitosamente',
+            data: userData
         });
     } catch (error) {
         next(error);
@@ -39,7 +50,7 @@ exports.getAllUsersByAdministradorId = async (req, res, next) => {
 exports.deleteUser = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const result = await userService.deleteUser(id);
+        const result = await userService.deleteUser(id, req.user.id);
         return res.status(200).json(result);
     } catch (error) {
         next(error);

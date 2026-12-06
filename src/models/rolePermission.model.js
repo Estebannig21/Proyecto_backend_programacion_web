@@ -9,15 +9,17 @@ const RolePermission = sequelize.define('RolePermission', {
     },
     roleId: {
         type: DataTypes.INTEGER,
-        allowNull: false
+        allowNull: false,
+        field: 'roleId'
     },
     permissionId: {
         type: DataTypes.INTEGER,
-        allowNull: false
+        allowNull: false,
+        field: 'permissionId'
     }
-    }, {
+}, {
     tableName: 'role_permissions',
     timestamps: false
-    });
+});
 
 module.exports = RolePermission;

@@ -2,11 +2,20 @@ const User = require('./user.model');
 const Project = require('./project.model');
 const UserProject = require('./userProject.model');
 
-// Relaciones muchos a muchos
-User.belongsToMany(Project, { through: UserProject, foreignKey: 'usuario_id', as: 'proyectos' });
-Project.belongsToMany(User, { through: UserProject, foreignKey: 'proyecto_id', as: 'usuarios' });
+User.belongsToMany(Project, {
+    through: UserProject,
+    foreignKey: 'usuario_id',
+    otherKey: 'proyecto_id',
+    as: 'projects'
+});
+Project.belongsToMany(User, {
+    through: UserProject,
+    foreignKey: 'proyecto_id',
+    otherKey: 'usuario_id',
+    as: 'users'
+});
 
-// Relación de administrador
-Project.belongsTo(User, { foreignKey: 'administrador_id', as: 'administrador' });
+Project.belongsTo(User, { foreignKey: 'administrador_id', as: 'administrator' });
+User.hasMany(Project, { foreignKey: 'administrador_id', as: 'managedProjects' });
 
 module.exports = { User, Project, UserProject };
